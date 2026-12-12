@@ -27,7 +27,7 @@ Return ONLY valid JSON:
 }"""
 
 
-@retry(stop=stop_after_attempt(4), wait=wait_exponential(multiplier=2, min=2, max=20), reraise=True)
+@retry(stop=stop_after_attempt(6), wait=wait_exponential(multiplier=2, min=5, max=45), reraise=True)
 def judge_case_with_llm(
     request_row: dict[str, Any],
     csv_row: dict[str, str],
