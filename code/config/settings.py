@@ -6,7 +6,22 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from functools import lru_cache
-from dotenv import load_dotenv
+
+try:
+    from dotenv import load_dotenv
+except ImportError:
+    def load_dotenv(dotenv_path: Path, override: bool = False) -> bool:
+        if not Path(dotenv_path).exists():
+            return False
+        for line in Path(dotenv_path).read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k, v = k.strip(), v.strip().strip('"').strip("'")
+            if override or k not in os.environ:
+                os.environ[k] = v
+        return True
 
 
 # Pricing per 1M tokens (USD) for usage_report.md estimation.
