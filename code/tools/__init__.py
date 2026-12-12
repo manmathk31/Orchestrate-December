@@ -15,6 +15,10 @@ from tools.creative_tools import (
     inspect_ad_creative_impl,
     inspect_ad_creative_tool,
 )
+from tools.verification_tools import (
+    verify_plan_against_db,
+    verify_plan_constraints_tool,
+)
 
 __all__ = [
     "CampaignDataRepository",
@@ -28,4 +32,6 @@ __all__ = [
     "get_vlm_usage_tracker",
     "inspect_ad_creative_impl",
     "inspect_ad_creative_tool",
+    "verify_plan_against_db",
+    "verify_plan_constraints_tool",
 ]
