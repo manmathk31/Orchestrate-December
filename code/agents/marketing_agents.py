@@ -13,6 +13,7 @@ from tools.retrieval_tools import (
     get_peer_benchmarks_tool,
     get_video_segment_metrics_tool,
 )
+from tools.verification_tools import verify_plan_constraints_tool
 
 
 def build_crew_llm(settings: Settings | None = None, model_override: str | None = None) -> Any:
@@ -93,4 +94,32 @@ def create_creative_strategist_agent(llm: Any) -> Any:
         verbose=False,
         allow_delegation=False,
         max_iter=8,
+    )
+
+
+def create_budget_allocator_agent(llm: Any) -> Any:
+    """Agent 3: Synthesizes evidence & creative findings into a verified CampaignPlanOutput."""
+    from crewai import Agent
+
+    return Agent(
+        role="Budget Allocator & Compliance Planner",
+        goal=(
+            "Produce a mathematically reconciled, policy-compliant CampaignPlanOutput for the client's "
+            "request, optimizing the primary objective while strictly respecting eligibility, scope/ad "
+            "caps, secondary metric limits, and as_of evidence."
+        ),
+        backstory=(
+            "You are the agency's Principal Media Planner and Compliance Officer. You allocate dollars "
+            "ONLY to eligible scopes and variants that satisfy the secondary limit with confirmed evidence "
+            "by as_of (leaving unsupported, pending-blocked, or cap-excess budget in unallocated_budget_usd). "
+            "Before finalizing, you ALWAYS run verify_plan_constraints on your candidate JSON to ensure "
+            "zero budget, cap, eligibility, or schema violations. You cite every supporting report_id, "
+            "limit_id, comparison_id, scope_id, and ad_id in evidence_refs_json and write a crisp, "
+            "executive-ready rationale."
+        ),
+        tools=[verify_plan_constraints_tool],
+        llm=llm,
+        verbose=False,
+        allow_delegation=False,
+        max_iter=6,
     )
