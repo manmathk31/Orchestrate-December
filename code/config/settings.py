@@ -32,6 +32,7 @@ MODEL_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
     "gemini-2.5-pro": {"input": 1.25, "output": 10.00},
     "gemini-2.0-flash": {"input": 0.10, "output": 0.40},
     "gemini-3.5-flash": {"input": 0.15, "output": 0.60},
+    "gemini-3.5-flash-lite": {"input": 0.075, "output": 0.30},
 }
 
 
@@ -115,9 +116,9 @@ def get_settings() -> Settings:
         traces_dir=code_dir / "traces",
         evaluation_dir=code_dir / "evaluation",
         gemini_api_key=os.getenv("GEMINI_API_KEY", os.getenv("GOOGLE_API_KEY", "")),
-        llm_model=os.getenv("GEMINI_LLM_MODEL", "gemini/gemini-2.5-flash"),
-        vlm_model=os.getenv("GEMINI_VLM_MODEL", "gemini-2.5-flash"),
-        judge_model=os.getenv("GEMINI_JUDGE_MODEL", "gemini/gemini-2.5-flash"),
+        llm_model=os.getenv("GEMINI_LLM_MODEL", "gemini/gemini-3.5-flash-lite"),
+        vlm_model=os.getenv("GEMINI_VLM_MODEL", "gemini-3.5-flash-lite"),
+        judge_model=os.getenv("GEMINI_JUDGE_MODEL", "gemini/gemini-3.5-flash-lite"),
         llm_temperature=float(os.getenv("LLM_TEMPERATURE", "0.1")),
         max_workers=int(os.getenv("MAX_WORKERS", "4")),
         max_retries=int(os.getenv("MAX_RETRIES", "4")),
