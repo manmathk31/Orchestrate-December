@@ -9,6 +9,12 @@ from tools.retrieval_tools import (
     get_video_segment_metrics_tool,
     get_peer_benchmarks_tool,
 )
+from tools.creative_tools import (
+    VLMUsageTracker,
+    get_vlm_usage_tracker,
+    inspect_ad_creative_impl,
+    inspect_ad_creative_tool,
+)
 
 __all__ = [
     "CampaignDataRepository",
@@ -18,4 +24,8 @@ __all__ = [
     "get_ab_tests_for_case_tool",
     "get_video_segment_metrics_tool",
     "get_peer_benchmarks_tool",
+    "VLMUsageTracker",
+    "get_vlm_usage_tracker",
+    "inspect_ad_creative_impl",
+    "inspect_ad_creative_tool",
 ]
