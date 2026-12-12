@@ -1,0 +1,96 @@
+"""Specialized CrewAI agent definitions for marketing evidence, VLM creative strategy, and planning."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from config.settings import Settings, get_settings
+from tools.creative_tools import inspect_ad_creative_tool
+from tools.retrieval_tools import (
+    get_ab_tests_for_case_tool,
+    get_campaign_brief_tool,
+    get_case_performance_bundle_tool,
+    get_peer_benchmarks_tool,
+    get_video_segment_metrics_tool,
+)
+
+
+def build_crew_llm(settings: Settings | None = None, model_override: str | None = None) -> Any:
+    """Construct a CrewAI LLM instance configured for Gemini Flash via LiteLLM."""
+    from crewai import LLM
+
+    cfg = settings or get_settings()
+    if not cfg.gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY is not set; cannot initialize CrewAI LLM.")
+    return LLM(
+        model=model_override or cfg.llm_model,
+        api_key=cfg.gemini_api_key,
+        temperature=cfg.llm_temperature,
+    )
+
+
+def create_evidence_analyst_agent(llm: Any) -> Any:
+    """Agent 1: Retrieves campaign briefs, scoped deliveries, outcome/secondary reports, and caps."""
+    from crewai import Agent
+
+    return Agent(
+        role="Evidence & Performance Analyst",
+        goal=(
+            "Retrieve the campaign brief and all scoped performance records visible on or before as_of, "
+            "verify eligibility and spend/capacity limits, compute exact primary and secondary metrics from "
+            "raw counts, and surface every pending report and provenance source_id."
+        ),
+        backstory=(
+            "You are a rigorous marketing data auditor at a top performance agency. You NEVER rely on "
+            "reports dated after as_of, NEVER confuse pending null reports with confirmed zeros, and ALWAYS "
+            "preserve exact source_ids (report_id, limit_id, scope_id, delivery_id). You check both "
+            "case_scopes.eligible / max_spend_usd and ad_limits (max_spend_usd, remaining_capacity, reason). "
+            "You support all three objectives—cost_per_outcome, net_value (including per-ad contribution or "
+            "margin terms stated in the request), and max_confirmed_outcomes—and evaluate secondary limits "
+            "for both '<=' and '>=' operators using raw numerators and denominators."
+        ),
+        tools=[
+            get_campaign_brief_tool,
+            get_case_performance_bundle_tool,
+        ],
+        llm=llm,
+        verbose=False,
+        allow_delegation=False,
+        max_iter=6,
+    )
+
+
+def create_creative_strategist_agent(llm: Any) -> Any:
+    """Agent 2: Inspects multimodal creatives (VLM), A/B tests, video segments, and peer benchmarks."""
+    from crewai import Agent
+
+    return Agent(
+        role="Multimodal Creative & A/B Strategist",
+        goal=(
+            "Inspect ad creatives (images, carousels, MP4 videos) with the VLM tool when visual, audio, "
+            "copy, or timestamp details matter; evaluate completed A/B comparisons with strict pooling "
+            "validity checks; analyze video segment engagement; and design feasible future A/B tests."
+        ),
+        backstory=(
+            "You are a senior creative strategist and experimentation scientist. When video timestamps, "
+            "opening shots, on-screen text, carousel frames, or market-specific creative mismatches affect "
+            "eligibility or test design, you call inspect_ad_creative and correlate its MM:SS-MM:SS findings "
+            "with video_segment_metrics. When analyzing ab_tests, you ALWAYS read assignment_method before "
+            "pooling multi-delivery arms—pooling only when independent roster deduplication is confirmed, "
+            "and flagging unlinked refill or audience-expansion deliveries separately. When proposing future "
+            "A/B tests, you isolate what varies vs. what stays fixed, write a crisp decision_rule tied to "
+            "the primary and secondary metrics, and check test cost and result-deadline feasibility whenever "
+            "the request specifies prices or dates. You use peer benchmarks only when goal, audience, and "
+            "measurement window are comparable."
+        ),
+        tools=[
+            inspect_ad_creative_tool,
+            get_ab_tests_for_case_tool,
+            get_video_segment_metrics_tool,
+            get_peer_benchmarks_tool,
+        ],
+        llm=llm,
+        verbose=False,
+        allow_delegation=False,
+        max_iter=8,
+    )
