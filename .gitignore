@@ -1,0 +1,22 @@
+# Python & environments
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+*.egg-info/
+
+# Secrets & runtime caches
+.env
+code/.env
+code/.runtime/
+code/traces/
+
+# Submission & transcript artifacts (kept out of version control per AGENTS.md)
+log.txt
+output.csv
+code.zip
+agent-trace.zip
+chat_transcript.zip
+agent-trace/
+submission-stage/
