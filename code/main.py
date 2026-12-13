@@ -101,6 +101,11 @@ def parse_args() -> argparse.Namespace:
         default="",
         help="Optional custom output CSV path.",
     )
+    parser.add_argument(
+        "--export-only",
+        action="store_true",
+        help="Export output.csv and usage summary from existing checkpoints without making API calls.",
+    )
     return parser.parse_args()
 
 
@@ -109,7 +114,7 @@ def main() -> int:
     settings: Settings = get_settings()
     settings.ensure_runtime_dirs()
 
-    if not settings.llm_api_key:
+    if not args.export_only and not settings.llm_api_key:
         print(
             "ERROR: No LLM API key set. Copy code/.env.example to code/.env and set GEMINI_API_KEY or LLM_API_KEY.",
             file=sys.stderr,
@@ -148,7 +153,7 @@ def main() -> int:
         checkpoint_path.unlink()
         completed = {}
 
-    pending_requests = [r for r in requests if r["case_id"] not in completed]
+    pending_requests = [] if args.export_only else [r for r in requests if r["case_id"] not in completed]
     max_workers = args.workers if args.workers > 0 else settings.max_workers
 
     print(
