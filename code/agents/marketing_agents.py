@@ -17,17 +17,22 @@ from tools.verification_tools import verify_plan_constraints_tool
 
 
 def build_crew_llm(settings: Settings | None = None, model_override: str | None = None) -> Any:
-    """Construct a CrewAI LLM instance configured for Gemini Flash via LiteLLM."""
+    """Construct a CrewAI LLM instance configured for Gemini, Groq, xAI/Grok, or OpenAI via LiteLLM."""
     from crewai import LLM
 
     cfg = settings or get_settings()
-    if not cfg.gemini_api_key:
-        raise RuntimeError("GEMINI_API_KEY is not set; cannot initialize CrewAI LLM.")
-    return LLM(
-        model=model_override or cfg.llm_model,
-        api_key=cfg.gemini_api_key,
-        temperature=cfg.llm_temperature,
-    )
+    model_name = model_override or cfg.llm_model
+    api_key = cfg.gemini_api_key if model_name.startswith("gemini/") and cfg.gemini_api_key else cfg.llm_api_key
+    if not api_key:
+        raise RuntimeError("No LLM API key found; set GEMINI_API_KEY or LLM_API_KEY in code/.env.")
+    kwargs: dict[str, Any] = {
+        "model": model_name,
+        "api_key": api_key,
+        "temperature": cfg.llm_temperature,
+    }
+    if cfg.llm_base_url and not model_name.startswith("gemini/"):
+        kwargs["base_url"] = cfg.llm_base_url
+    return LLM(**kwargs)
 
 
 def create_evidence_analyst_agent(llm: Any) -> Any:

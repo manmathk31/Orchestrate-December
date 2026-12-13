@@ -35,16 +35,14 @@ def judge_case_with_llm(
     trace_summary: dict[str, Any] | None = None,
     settings: Settings | None = None,
 ) -> dict[str, Any]:
-    """Run Gemini Flash LLM-as-a-Judge on a single case and return structured verdict + token usage."""
-    from google import genai
-    from google.genai import types
+    """Run LLM-as-a-Judge (Gemini, Groq, xAI/Grok, or OpenAI via LiteLLM) on a single case."""
+    import litellm
 
     cfg = settings or get_settings()
-    if not cfg.gemini_api_key:
-        raise RuntimeError("GEMINI_API_KEY is not set; cannot run LLM-as-a-Judge.")
-
-    client = genai.Client(api_key=cfg.gemini_api_key)
-    model_name = normalize_model_name(cfg.judge_model)
+    model_name = cfg.judge_model
+    api_key = cfg.gemini_api_key if model_name.startswith("gemini/") and cfg.gemini_api_key else cfg.llm_api_key
+    if not api_key:
+        raise RuntimeError("No API key found for LLM-as-a-Judge; set GEMINI_API_KEY or LLM_API_KEY.")
 
     payload = {
         "request": {
@@ -72,16 +70,21 @@ def judge_case_with_llm(
         "trace_summary": trace_summary or {},
     }
 
-    response = client.models.generate_content(
-        model=model_name,
-        contents=[_JUDGE_PROMPT, json.dumps(payload, ensure_ascii=False)],
-        config=types.GenerateContentConfig(
-            temperature=0.0,
-            response_mime_type="application/json",
-        ),
-    )
+    kwargs: dict[str, Any] = {
+        "model": model_name,
+        "api_key": api_key,
+        "temperature": 0.0,
+        "response_format": {"type": "json_object"},
+        "messages": [
+            {"role": "system", "content": _JUDGE_PROMPT},
+            {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+        ],
+    }
+    if cfg.llm_base_url and not model_name.startswith("gemini/"):
+        kwargs["base_url"] = cfg.llm_base_url
 
-    raw_text = (response.text or "{}").strip()
+    response = litellm.completion(**kwargs)
+    raw_text = (response.choices[0].message.content or "{}").strip()
     try:
         parsed = json.loads(raw_text)
     except json.JSONDecodeError:
@@ -93,8 +96,8 @@ def judge_case_with_llm(
             "reason": f"Judge returned non-JSON output: {raw_text[:160]}",
         }
 
-    usage = getattr(response, "usage_metadata", None)
-    in_tok = int(getattr(usage, "prompt_token_count", 0) or 0)
-    out_tok = int(getattr(usage, "candidates_token_count", 0) or 0)
+    usage = getattr(response, "usage", None)
+    in_tok = int(getattr(usage, "prompt_tokens", 0) or 0)
+    out_tok = int(getattr(usage, "completion_tokens", 0) or 0)
     parsed["token_usage"] = {"input_tokens": in_tok, "output_tokens": out_tok}
     return parsed

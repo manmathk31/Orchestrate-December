@@ -109,9 +109,9 @@ def main() -> int:
     settings: Settings = get_settings()
     settings.ensure_runtime_dirs()
 
-    if not settings.gemini_api_key:
+    if not settings.llm_api_key:
         print(
-            "ERROR: GEMINI_API_KEY is not set. Copy code/.env.example to code/.env and add your key.",
+            "ERROR: No LLM API key set. Copy code/.env.example to code/.env and set GEMINI_API_KEY or LLM_API_KEY.",
             file=sys.stderr,
         )
         return 1

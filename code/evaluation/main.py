@@ -202,7 +202,7 @@ def main() -> int:
             layer1_results[cid] = audit_csv_row(preds[cid], req, leakage_index, settings)
 
     layer2_results: dict[str, dict[str, Any]] = {}
-    if not args.skip_judge and settings.gemini_api_key:
+    if not args.skip_judge and settings.llm_api_key:
         def _eval_one(req: dict[str, str]) -> tuple[str, dict[str, Any]]:
             cid = req["case_id"]
             if cid not in preds:

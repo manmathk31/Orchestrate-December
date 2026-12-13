@@ -33,6 +33,9 @@ MODEL_PRICING_USD_PER_1M: dict[str, dict[str, float]] = {
     "gemini-2.0-flash": {"input": 0.10, "output": 0.40},
     "gemini-3.5-flash": {"input": 0.15, "output": 0.60},
     "gemini-3.5-flash-lite": {"input": 0.075, "output": 0.30},
+    "llama-3.3-70b-versatile": {"input": 0.59, "output": 0.79},
+    "grok-3-mini": {"input": 0.30, "output": 0.50},
+    "grok-2": {"input": 2.00, "output": 10.00},
 }
 
 
@@ -64,6 +67,8 @@ class Settings:
     evaluation_dir: Path
 
     gemini_api_key: str
+    llm_api_key: str
+    llm_base_url: str
     llm_model: str
     vlm_model: str
     judge_model: str
@@ -106,6 +111,15 @@ def get_settings() -> Settings:
     )
     db_paths = {name: dataset_dir / f"{name}.sqlite" for name in db_names}
 
+    gemini_key = os.getenv("GEMINI_API_KEY", os.getenv("GOOGLE_API_KEY", ""))
+    llm_key = (
+        os.getenv("LLM_API_KEY", "")
+        or os.getenv("GROQ_API_KEY", "")
+        or os.getenv("XAI_API_KEY", "")
+        or os.getenv("OPENAI_API_KEY", "")
+        or gemini_key
+    )
+
     settings = Settings(
         repo_root=repo_root,
         code_dir=code_dir,
@@ -115,10 +129,12 @@ def get_settings() -> Settings:
         checkpoint_dir=runtime_dir / "checkpoints",
         traces_dir=code_dir / "traces",
         evaluation_dir=code_dir / "evaluation",
-        gemini_api_key=os.getenv("GEMINI_API_KEY", os.getenv("GOOGLE_API_KEY", "")),
-        llm_model=os.getenv("GEMINI_LLM_MODEL", "gemini/gemini-3.5-flash-lite"),
+        gemini_api_key=gemini_key,
+        llm_api_key=llm_key,
+        llm_base_url=os.getenv("LLM_BASE_URL", ""),
+        llm_model=os.getenv("GEMINI_LLM_MODEL", os.getenv("LLM_MODEL", "gemini/gemini-3.5-flash-lite")),
         vlm_model=os.getenv("GEMINI_VLM_MODEL", "gemini-3.5-flash-lite"),
-        judge_model=os.getenv("GEMINI_JUDGE_MODEL", "gemini/gemini-3.5-flash-lite"),
+        judge_model=os.getenv("GEMINI_JUDGE_MODEL", os.getenv("JUDGE_MODEL", "gemini/gemini-3.5-flash-lite")),
         llm_temperature=float(os.getenv("LLM_TEMPERATURE", "0.1")),
         max_workers=int(os.getenv("MAX_WORKERS", "4")),
         max_retries=int(os.getenv("MAX_RETRIES", "4")),
