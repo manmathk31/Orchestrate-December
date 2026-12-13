@@ -38,16 +38,14 @@ def get_campaign_brief_tool(campaign_id: str) -> str:
     return _json_dumps(get_repo().get_campaign_brief(campaign_id))
 
 
-@tool("get_case_performance_bundle")
-def get_case_performance_bundle_tool(
+def build_case_performance_bundle(
     case_id: str,
     campaign_id: str,
     as_of: str,
     success_event: str,
     secondary_metric: str,
-) -> str:
-    """Retrieve all scopes (eligible & ineligible), campaign ads, deliveries, latest outcome/funnel reports,
-    latest secondary metric reports, and ad_limits visible on or before as_of for a given case_id."""
+) -> dict[str, Any]:
+    """Build the as_of-filtered performance bundle dict for a case_id."""
     repo = get_repo()
     scopes = repo.get_case_scopes(case_id, include_peer_scopes=False)
     scope_ids = [s["scope_id"] for s in scopes]
@@ -86,7 +84,7 @@ def get_case_performance_bundle_tool(
             "secondary_reports": sec_by_deliv.get(did, []),
         })
 
-    payload = {
+    return {
         "case_id": case_id,
         "campaign_id": campaign_id,
         "as_of": as_of,
@@ -105,6 +103,25 @@ def get_case_performance_bundle_tool(
         "ad_limits": limits,
         "deliveries": enriched_deliveries,
     }
+
+
+@tool("get_case_performance_bundle")
+def get_case_performance_bundle_tool(
+    case_id: str,
+    campaign_id: str,
+    as_of: str,
+    success_event: str,
+    secondary_metric: str,
+) -> str:
+    """Retrieve all scopes (eligible & ineligible), campaign ads, deliveries, latest outcome/funnel reports,
+    latest secondary metric reports, and ad_limits visible on or before as_of for a given case_id."""
+    payload = build_case_performance_bundle(
+        case_id=case_id,
+        campaign_id=campaign_id,
+        as_of=as_of,
+        success_event=success_event,
+        secondary_metric=secondary_metric,
+    )
     return _json_dumps(payload)
 
 

@@ -19,6 +19,7 @@ from agents import (
 from config.settings import Settings, estimate_cost_usd, get_settings
 from schemas.models import CampaignPlanOutput
 from tools.creative_tools import get_vlm_usage_tracker
+from tools.retrieval_tools import build_case_performance_bundle, get_repo
 from tools.verification_tools import verify_plan_against_db
 
 
@@ -103,6 +104,24 @@ def run_campaign_case(
     t0 = time.perf_counter()
     vlm_before = get_vlm_usage_tracker().snapshot()
 
+    # Pre-load as_of-filtered evidence context to eliminate redundant retrieval round-trips
+    repo = get_repo()
+    brief_data = repo.get_campaign_brief(campaign_id)
+    perf_bundle = build_case_performance_bundle(
+        case_id=case_id,
+        campaign_id=campaign_id,
+        as_of=as_of,
+        success_event=success_event,
+        secondary_metric=secondary_metric,
+    )
+    case_deliv_ids = [d["delivery_id"] for d in perf_bundle["deliveries"]]
+    has_ab_tests = bool(repo.get_ab_tests_for_deliveries(case_deliv_ids, as_of))
+    has_video_segments = bool(repo.get_video_segment_metrics(case_deliv_ids, as_of))
+    has_media = any(a.get("media_files") for a in perf_bundle["campaign_ads"])
+    mentions_peer = any(
+        kw in question.lower() for kw in ("peer", "competitor", "benchmark", "similar")
+    )
+
     llm = build_crew_llm(cfg)
     analyst = create_evidence_analyst_agent(llm)
     strategist = create_creative_strategist_agent(llm)
@@ -124,17 +143,18 @@ def run_campaign_case(
 
     evidence_task = Task(
         description=(
-            f"1. Call get_campaign_brief for '{campaign_id}'.\n"
-            f"2. Call get_case_performance_bundle for case_id='{case_id}', campaign_id='{campaign_id}', "
-            f"as_of='{as_of}', success_event='{success_event}', secondary_metric='{secondary_metric}'.\n"
-            "3. Summarize: (a) eligible vs ineligible scopes and scope max_spend_usd; "
+            "Analyze the pre-loaded as_of-filtered Campaign Brief and Case Performance Bundle below "
+            "(no need to re-call get_campaign_brief or get_case_performance_bundle unless you need extra detail).\n"
+            "Summarize: (a) eligible vs ineligible scopes and scope max_spend_usd; "
             "(b) ad_limits (max_spend_usd, remaining_capacity, reason); "
             "(c) per-(ad_id, scope_id) spend, qualifying outcomes, primary metric "
             f"({objective}), and secondary metric ({secondary_metric} {secondary_operator} {secondary_limit_pct}%) "
             "evaluated STRICTLY per (ad_id, scope_id) pair—never conflate a failure in one scope with another scope; "
             "(d) any pending reports with settles_on dates (NEVER treat pending null as 0); "
-            "(e) any per-ad contribution/margin/forecast/test-cost terms from the client question.\n"
-            f"Request Details:\n{request_context}"
+            "(e) any per-ad contribution/margin/forecast/test-cost terms from the client question.\n\n"
+            f"Request Details:\n{request_context}\n"
+            f"Campaign Brief:\n{json.dumps(brief_data, ensure_ascii=False)}\n\n"
+            f"Performance Bundle (filtered <= {as_of}):\n{json.dumps(perf_bundle, ensure_ascii=False)}\n"
         ),
         expected_output=(
             "A complete structured evidence dossier listing every scope, ad_limit, delivery, "
@@ -143,22 +163,46 @@ def run_campaign_case(
         agent=analyst,
     )
 
+    creative_tool_hints: list[str] = []
+    if has_ab_tests:
+        creative_tool_hints.append(
+            f"- A/B tests exist for this case: call get_ab_tests_for_case(case_id='{case_id}', as_of='{as_of}') "
+            "and check assignment_method before pooling multi-delivery arms."
+        )
+    else:
+        creative_tool_hints.append("- No completed A/B tests exist in ab_tests.sqlite for this case; skip get_ab_tests_for_case.")
+
+    if has_video_segments:
+        creative_tool_hints.append(
+            f"- Video segment metrics exist: call get_video_segment_metrics(case_id='{case_id}', as_of='{as_of}') "
+            "and align timestamps with inspect_ad_creative."
+        )
+    else:
+        creative_tool_hints.append("- No video_segment_metrics exist for this case; skip get_video_segment_metrics.")
+
+    if has_media:
+        creative_tool_hints.append(
+            "- Call inspect_ad_creative(ad_id) ONLY for ad_ids whose visual/video/timestamp/copy details affect "
+            "eligibility, creative recommendations, or test proposals."
+        )
+    if mentions_peer:
+        creative_tool_hints.append(
+            f"- Client question references peer/competitor benchmarks: call get_peer_benchmarks(campaign_id='{campaign_id}', as_of='{as_of}')."
+        )
+    else:
+        creative_tool_hints.append("- Peer benchmarks are not requested; skip get_peer_benchmarks.")
+
     creative_task = Task(
         description=(
-            f"1. Call get_ab_tests_for_case for case_id='{case_id}', as_of='{as_of}'.\n"
-            f"2. Call get_video_segment_metrics for case_id='{case_id}', as_of='{as_of}'.\n"
-            "3. Inspect relevant ad creatives with inspect_ad_creative whenever creative details, "
-            "video opening/timestamps, carousel frames, copy/CTA, or creative-market mismatches could affect "
-            "the recommendation or test proposal. If peer/competitor benchmarks are relevant, call "
-            f"get_peer_benchmarks for campaign_id='{campaign_id}', as_of='{as_of}'.\n"
-            "4. Evaluate any completed A/B comparisons (checking assignment_method before pooling "
-            "multi-delivery arms) and design any needed creative edits or proposed A/B tests (including "
-            "varied, held_fixed, decision_rule, and test cost/deadline feasibility if prices or dates are given).\n"
+            "Review the Evidence Dossier and perform targeted creative & experimentation analysis:\n"
+            + "\n".join(creative_tool_hints)
+            + "\nIf the request does not ask for creative edits or a new test and no creative mismatch exists, "
+            "state that clearly so creative_recommendations_json and comparisons_json remain [].\n\n"
             f"Request Details:\n{request_context}"
         ),
         expected_output=(
-            "Detailed creative inspection notes (with exact timestamps/copy/frames), completed A/B "
-            "comparison findings (with pooling validity), and proposed test / creative recommendations."
+            "Focused creative inspection notes (with exact timestamps/copy/frames when applicable), completed A/B "
+            "comparison findings (with pooling validity), and proposed test / creative recommendations if warranted."
         ),
         agent=strategist,
         context=[evidence_task],
